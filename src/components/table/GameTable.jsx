@@ -209,6 +209,7 @@ export default function GameTable({ game, mode, coached = false, deck, table, us
       aiEventRef.current?.(ev, next)
       switch (ev.t) {
         case 'deal':
+          fromRects.current = {}
           setDealInfo({ key: ev.seq, dealer: ev.dealer, startedAt: Date.now() })
           setRevealedRound(-1)
           recordedRef.current = false
@@ -289,7 +290,8 @@ export default function GameTable({ game, mode, coached = false, deck, table, us
     if (!view) return
     const key = `${view.seq}`
     const mine = view.turn === mySeat && (view.phase === 'playing' || view.phase === 'bidding')
-    if (mine && event?.t !== 'trick' && lastTurnSoundRef.current !== key && view.phase === 'playing' && view.trick.length === 0) {
+    // Every time it becomes your turn: leading, following or bidding.
+    if (mine && event?.t !== 'trick' && lastTurnSoundRef.current !== key) {
       lastTurnSoundRef.current = key
       playSound('turn', { delay: 250 })
     }

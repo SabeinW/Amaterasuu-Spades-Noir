@@ -82,6 +82,7 @@ export default function Landing({
   onOpenLeaderboard,
   rejoinableRoom,
   onRejoin,
+  rejoinError,
   savedPractice,
   onResumePractice,
 }) {
@@ -177,6 +178,11 @@ export default function Landing({
             <motion.button onClick={onRejoin} className="btn btn-verm w-full" initial={{ opacity: 0, scale: 0.96 }} animate={{ opacity: 1, scale: 1 }}>
               <RotateCcw className="w-4 h-4" /> Rejoin table {rejoinableRoom.code}
             </motion.button>
+          )}
+          {rejoinableRoom && rejoinError && (
+            <p className="text-[12.5px] text-verm-hi text-center -mt-1" role="alert">
+              {rejoinError}
+            </p>
           )}
           {savedPractice && (
             <motion.button onClick={onResumePractice} className="btn btn-ghost w-full !text-[14px]" initial={{ opacity: 0 }} animate={{ opacity: 1 }}>

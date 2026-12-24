@@ -56,7 +56,7 @@ console.log('setting up 4 players…')
 const [host, a, b, c] = await Promise.all(['host', 'amy', 'ben', 'cal'].map(makePlayer))
 
 // --- lobby ---------------------------------------------------------------
-const created = await host.call({ action: 'create', name: 'Host', rules: { winScore: 120, jokersWild: true, blindNil: true } })
+const created = await host.call({ action: 'create', name: 'Host', rules: { winScore: 300, jokersWild: true, blindNil: true } })
 const room0 = created.room
 check(/^\d{4}$/.test(room0.code), `room code ${room0.code}`)
 check(room0.players.length === 1 && room0.players[0].seat === 0, 'host sits in seat 0')

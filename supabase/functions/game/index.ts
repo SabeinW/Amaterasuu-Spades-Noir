@@ -136,6 +136,22 @@ async function mutate(roomId: string, change: (room: Room, hands: any[] | null) 
   throw new HttpError(409, 'The table is busy — try that again.')
 }
 
+// Is this user friends with any person seated at the table?
+async function isFriendOfTable(roomId: string, userId: string) {
+  const { data: room } = await admin.from('rooms').select('players, status').eq('id', roomId).maybeSingle()
+  if (!room || room.status !== 'playing') return false
+  const people = (room.players as Player[]).filter((p) => isHuman(p) && p.id !== userId).map((p) => p.id)
+  if (!people.length) return false
+  const list = people.join(',')
+  const { data } = await admin
+    .from('friends')
+    .select('id')
+    .eq('status', 'accepted')
+    .or(`and(user_id.eq.${userId},friend_id.in.(${list})),and(friend_id.eq.${userId},user_id.in.(${list}))`)
+    .limit(1)
+  return !!data?.length
+}
+
 function seatOf(room: Room, userId: string) {
   return room.players.find((p) => p.id === userId) ?? null
 }
@@ -148,11 +164,19 @@ function refreshed(room: Room, hands: any[] | null, budget: Budget) {
   return { game_state: full.pub, hands: full.hands }
 }
 
+// Wins, rating and XP count only for games played to a normal length, the
+// ones the table settings offer (to 300, 500 or 1000; losing at -100 or
+// below). A game set up to end after one hand still plays, but isn't rated.
+function rated(room: Room) {
+  const r = room.game_state?.rules ?? E.normalizeRules(room.settings)
+  return r.winScore >= 300 && r.losingScore <= -100 && r.nilBonus <= 200
+}
+
 async function recordResults(room: Room) {
   const pub = room.game_state
   if (!pub?.winner) return
   for (const p of room.players) {
-    if (!isRealUser(p)) continue
+    if (!isRealUser(p) || !rated(room)) continue
     const team = E.teamOf(p.seat)
     const other = team === 'A' ? 'B' : 'A'
     await admin.rpc('apply_match_result', {
@@ -185,6 +209,18 @@ async function recordResults(room: Room) {
   }
 }
 
+// Records the result when a game has just ended, whichever action ended it
+// (a move, or bots finishing the game after someone joined or left). The
+// move itself is already saved, so a failure here is logged, not returned.
+async function finishIfOver(before: Room, after: Room) {
+  if (before.game_state?.phase === 'game_over' || after.game_state?.phase !== 'game_over') return
+  try {
+    await recordResults(after)
+  } catch (e) {
+    console.error('recordResults', e)
+  }
+}
+
 async function sweepStaleRooms() {
   const now = Date.now()
   await admin
@@ -205,6 +241,9 @@ async function handle(userId: string, body: any) {
 
   if (action === 'create') {
     sweepStaleRooms().catch(() => {})
+    // One open table per host: creating a new one closes your other waiting
+    // tables, so nobody can tie up every room code.
+    await admin.from('rooms').update({ status: 'closed' }).eq('host_id', userId).eq('status', 'waiting')
     const name = cleanName(body.name, 'Player')
     const settings = E.normalizeRules(body.rules ?? {})
     for (let i = 0; i < 15; i++) {
@@ -244,6 +283,7 @@ async function handle(userId: string, body: any) {
       .maybeSingle()
     if (!found) throw new HttpError(404, 'No open table with that code.')
     const name = cleanName(body.name, 'Player')
+    const friendOfTable = await isFriendOfTable(found.id, userId)
     const res = await mutate(found.id, (room, hands) => {
       const me = seatOf(room, userId)
       if (me) {
@@ -260,13 +300,17 @@ async function handle(userId: string, body: any) {
         room.players = [...room.players, { id: userId, name, seat }]
         return { patch: { players: room.players, player_count: room.players.length } }
       }
-      // Game already running: take over a bot seat if there is one.
+      // Game already running: take over a bot seat if there is one, but only
+      // for a friend of someone at the table, so a stranger with the code
+      // can't drop into a family game.
+      if (!friendOfTable) throw new HttpError(403, 'That game is already going. Ask someone at the table to add you as a friend first.')
       const botSeat = room.players.find((p) => p.isBot && !isRealUser(p))
       if (!botSeat) throw new HttpError(409, 'That game is full.')
       room.players = room.players.map((p) => (p === botSeat ? { id: userId, name, seat: p.seat } : p))
       const r = refreshed(room, hands, budget)
       return { patch: { players: room.players, game_state: r.game_state }, hands: r.hands }
     })
+    await finishIfOver(res.before, res.room)
     return { room: res.room, hand: res.hands ? handFor(res.room, res.hands, userId) : null }
   }
 
@@ -311,6 +355,7 @@ async function handle(userId: string, body: any) {
       const r = refreshed(room, hands, budget)
       return { patch: { players: room.players, game_state: r.game_state }, hands: r.hands }
     })
+    await finishIfOver(res.before, res.room)
     return { room: res.room }
   }
 
@@ -351,9 +396,7 @@ async function handle(userId: string, body: any) {
       if (!reclaimed && JSON.stringify(full.pub) === before) return null
       return { patch: { players: room.players, game_state: full.pub }, hands: full.hands }
     })
-    if (res.before.game_state?.phase !== 'game_over' && res.room.game_state?.phase === 'game_over') {
-      await recordResults(res.room)
-    }
+    await finishIfOver(res.before, res.room)
     return { room: res.room, hand: res.hands ? handFor(res.room, res.hands, userId) : null }
   }
 

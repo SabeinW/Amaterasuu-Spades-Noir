@@ -19,8 +19,13 @@ export function useOnlineGame(initialRoom, userId) {
     if (!row) return
     lastRowAtRef.current = Date.now()
     if ((row.version ?? 0) < versionRef.current) return
+    // `at` is when the table last changed. Only a row that just changed says
+    // what time it is on the server; re-reading an unchanged row (the 5 s
+    // safety poll) used to drag the clock back to the last move, so a timer
+    // never looked expired and nobody's app would nudge a stalled turn.
+    const fresh = (row.version ?? 0) > versionRef.current
     versionRef.current = row.version ?? 0
-    if (row.game_state?.at) offsetRef.current = row.game_state.at - Date.now()
+    if (fresh && row.game_state?.at) offsetRef.current = row.game_state.at - Date.now()
     setRoom(row)
   }, [])
 
@@ -59,17 +64,27 @@ export function useOnlineGame(initialRoom, userId) {
   const me = room?.players?.find((p) => p.id === userId) ?? null
   const mySeat = me?.seat ?? 0
 
-  // Your cards: refetch whenever a new round is dealt (or on first load).
+  // Your cards: refetch when a new round is dealt (or on first load), and
+  // whenever the table says you hold a different number of cards than the
+  // screen does: the server played one for you when your timer ran out, or
+  // a reply got lost. A failed fetch is tried again a moment later.
+  const [handRetry, setHandRetry] = useState(0)
+  const serverCount = pub?.counts?.[mySeat]
+  const handOff = !!pub && (hand.round !== pub.round || (serverCount != null && pub.phase === 'playing' && serverCount !== hand.cards.length))
   useEffect(() => {
-    if (!roomId || !pub || hand.round === pub.round) return
+    if (!roomId || !handOff) return
     let cancelled = false
+    let retry
     fetchMyHand(roomId).then((cards) => {
-      if (!cancelled && Array.isArray(cards)) setHand({ round: pub.round, cards })
+      if (cancelled) return
+      if (Array.isArray(cards)) setHand({ round: pub.round, cards })
+      else retry = setTimeout(() => setHandRetry((n) => n + 1), Math.min(8000, 800 * 2 ** Math.min(handRetry, 4)))
     })
     return () => {
       cancelled = true
+      clearTimeout(retry)
     }
-  }, [roomId, pub?.round, hand.round]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [roomId, handOff, pub?.round, serverCount, handRetry]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const act = useCallback(
     async (move) => {
@@ -92,7 +107,10 @@ export function useOnlineGame(initialRoom, userId) {
       if (serverNow > pub.deadline + 1500 && nudgedRef.current !== pub.seq) {
         nudgedRef.current = pub.seq
         sendMove(roomId, { type: 'nudge' })
-          .then((res) => res?.room && applyRoom(res.room))
+          .then((res) => {
+            if (res?.room) applyRoom(res.room)
+            if (Array.isArray(res?.hand) && res.room?.game_state?.round != null) setHand({ round: res.room.game_state.round, cards: res.hand })
+          })
           .catch(() => {
             nudgedRef.current = 0
           })

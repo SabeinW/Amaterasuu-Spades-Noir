@@ -180,11 +180,13 @@ export function normalizeRules(s = {}) {
     blindNil: bool(pick('blindNil'), false),
     doubleNil: bool(pick('doubleNil'), false),
     jokers: bool(pick('jokers', 'jokersWild'), false),
-    bagLimit: Math.max(1, num(pick('bagLimit'), 10)),
+    // Kept inside sane bounds so no setting can end a game after one hand
+    // or overflow a score.
+    bagLimit: Math.min(30, Math.max(1, num(pick('bagLimit'), 10))),
     bagPenalty: bool(pick('bagPenalty'), true),
-    nilBonus: num(pick('penaltyAmount', 'nilBonus'), 100),
-    winScore: Math.max(50, num(pick('winScore'), 500)),
-    losingScore: num(pick('losingScore'), -200),
+    nilBonus: Math.min(300, Math.max(0, num(pick('penaltyAmount', 'nilBonus'), 100))),
+    winScore: Math.min(5000, Math.max(50, num(pick('winScore'), 500))),
+    losingScore: Math.min(-50, Math.max(-5000, num(pick('losingScore'), -200))),
     spadesBreak: bool(pick('spadesBreak', 'spadesBreakRule'), true),
     boardRule: bool(pick('boardRule'), true),
     boardMinimum: Math.min(13, Math.max(0, num(pick('boardMinimum'), 4))),

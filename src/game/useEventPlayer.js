@@ -153,7 +153,9 @@ export function useEventPlayer(pub, { mySeat, onEvent }) {
     }
     if (pub.seq === lastSeq) {
       // Same moves, other fields changed (deadline, ready flags): refresh when idle.
-      if (!busyRef.current && !queueRef.current.length) set(snapshotOf(pub), null)
+      // Not while your own card is still on its way to the server: the
+      // snapshot doesn't have it yet, so it would blink out of the trick.
+      if (!busyRef.current && !queueRef.current.length && !skipRef.current.length) set(snapshotOf(pub), null)
       return
     }
     const fresh = (pub.events ?? []).filter((e) => e.seq > lastSeq)

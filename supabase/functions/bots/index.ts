@@ -36,6 +36,9 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const MIN_GAP_MS = 2500
 const WINDOW_MS = 10 * 60 * 1000
 const MAX_PER_WINDOW = 30
+// AI lines one player can set off in a day before the bots fall back to
+// their own ready-made lines for that player's tables.
+const USER_DAILY_CALLS = Number(Deno.env.get('BOT_USER_DAILY_CALLS') ?? 600)
 
 class HttpError extends Error {
   status: number
@@ -173,7 +176,7 @@ function plan(body: any, room: any, me: Player, bots: Player[]) {
       if (![0, 1, 2, 3].includes(seat)) return null
       const cutter = players.find((p) => p.seat === seat)
       const bot = bots.find((b) => b.seat === seat)
-      const key = `${round}:${ev.trick ?? ''}:cut`
+      const key = `${round}:${Number.isInteger(ev.trick) ? ev.trick : ''}:cut`
       if (bot) return chance(isBoss(bot) ? 0.85 : 0.55) ? { happened: `You just cut the trick with a spade and took the book.`, who: [bot], bring: false, line: null, key } : null
       const victim = bots.find((b) => b.seat % 2 !== seat % 2)
       if (!victim || !chance(isBoss(victim) ? 0.6 : 0.35)) return null
@@ -338,6 +341,21 @@ async function handle(userId: string, body: any) {
 
   let answer = !!p?.who.length
   if (answer && body.trigger !== 'joined' && (now - lastAt < MIN_GAP_MS || recent.length >= MAX_PER_WINDOW)) answer = false
+  if (answer && body.trigger === 'joined') {
+    // Each AI player says hi once per table.
+    if (!row) await admin.from('bot_room_talk').upsert({ room_id: roomId }, { onConflict: 'room_id', ignoreDuplicates: true })
+    const greeted: string[] = row?.greeted ?? []
+    if (greeted.includes(body.botId)) answer = false
+    else {
+      const { data: first } = await admin
+        .from('bot_room_talk')
+        .update({ greeted: [...greeted, body.botId] })
+        .eq('room_id', roomId)
+        .eq('greeted', JSON.stringify(greeted))
+        .select('room_id')
+      if (!first?.length) answer = false
+    }
+  }
   if (answer && p!.key) {
     // Only one app gets to set the bots off for a game moment.
     if (!row) await admin.from('bot_room_talk').upsert({ room_id: roomId }, { onConflict: 'room_id', ignoreDuplicates: true })
@@ -352,7 +370,8 @@ async function handle(userId: string, body: any) {
   }
 
   const spent = Number((await admin.rpc('bot_spend_today')).data ?? 0)
-  const aiOn = spent < DAILY_CAP
+  const mine = Number((await admin.rpc('bot_user_call', { p_user: userId })).data ?? 0)
+  const aiOn = spent < DAILY_CAP && mine <= USER_DAILY_CALLS
   const [memoryFor, who] = aiOn ? await Promise.all([loadMemory(room, bots), loadFacts(room)]) : [() => '', { text: '', facts: {} }]
   const about = who.text
   if (body.trigger === 'said') p!.happened += petNameNote(room, me, clip(body.text, 160), who.facts)

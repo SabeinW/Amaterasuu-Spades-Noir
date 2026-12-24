@@ -4,14 +4,16 @@
 import { supabase, supabaseEnabled } from './supabase'
 
 function friendly(message = '') {
-  if (/Failed to send|NetworkError|Load failed|fetch/i.test(message)) return "Can't reach the table — check your connection."
+  if (/Failed to send|NetworkError|Load failed|fetch|abort|timed? ?out/i.test(message)) return "Can't reach the table — check your connection."
   if (/FunctionsRelayError|FunctionsHttpError/.test(message)) return 'The table server had a problem — try again.'
   return message
 }
 
 export async function gameCall(body) {
   if (!supabaseEnabled) throw new Error('Online play is not set up on this build.')
-  const { data, error } = await supabase.functions.invoke('game', { body })
+  // A request that hangs (Wi-Fi to cell data mid-move) gives up after 12 s
+  // instead of locking the table's buttons.
+  const { data, error } = await supabase.functions.invoke('game', { body, timeout: 12000 })
   if (error) {
     let message = error.message
     try {

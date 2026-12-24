@@ -129,7 +129,7 @@ export default function TrickArea({ view, event, mySeat, w, h, cw, deck, fromRec
       <AnimatePresence>
         {!sweeping &&
           view.trick.map((entry) => (
-            <PlayedCard key={entry.card.id} entry={entry} mySeat={mySeat} w={w} h={h} cw={cw} deck={deck} fromRect={fromRects.current[entry.card.id]} />
+            <PlayedCard key={entry.card.id} entry={entry} mySeat={mySeat} w={w} h={h} cw={cw} deck={deck} fromRect={entry.seat === mySeat ? fromRects.current[entry.card.id] : undefined} />
           ))}
       </AnimatePresence>
       {sweeping && (

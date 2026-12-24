@@ -79,6 +79,7 @@ export default function App() {
   const [deck, setDeck] = useState(() => ALL_DECKS.find((d) => d.id === prefs.deckThemeId) ?? DEFAULT_DECK)
   const [room, setRoom] = useState(null)
   const [rejoinable, setRejoinable] = useState(null)
+  const [rejoinError, setRejoinError] = useState(null)
   const [practice, setPractice] = useState(null) // { key, resume, coached }
   const [savedPractice, setSavedPractice] = useState(() => loadSavedPractice())
 
@@ -156,13 +157,19 @@ export default function App() {
 
   async function rejoin() {
     if (!rejoinable) return
+    setRejoinError(null)
     try {
       const name = profile?.username || user?.email?.split('@')[0] || 'Player'
       const res = await joinTable(rejoinable.code, name)
       enterRoom(res.room)
-    } catch {
-      writeJSON(ACTIVE_ROOM_KEY, null)
-      setRejoinable(null)
+    } catch (e) {
+      // The table is gone or full: forget it. A network blip: keep Rejoin.
+      if ([403, 404, 409].includes(e?.status)) {
+        writeJSON(ACTIVE_ROOM_KEY, null)
+        setRejoinable(null)
+      } else {
+        setRejoinError(e?.message || "Can't reach the table — try again.")
+      }
     }
   }
 
@@ -249,6 +256,7 @@ export default function App() {
           onOpenLeaderboard={() => setModal('leaderboard')}
           rejoinableRoom={rejoinable}
           onRejoin={rejoin}
+          rejoinError={rejoinError}
           savedPractice={savedPractice}
           onResumePractice={() => startPractice(savedPractice)}
         />
