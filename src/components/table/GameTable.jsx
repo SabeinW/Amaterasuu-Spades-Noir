@@ -5,7 +5,7 @@
 import { AnimatePresence, motion } from 'motion/react'
 import { startTransition, useCallback, useEffect, useRef, useState } from 'react'
 import * as E from '../../lib/engine'
-import { buzz, playSound, isMuted, setMuted } from '../../lib/sound'
+import { buzz, enterTableSound, getAmbience, leaveTableSound, playSound, isMuted, setAmbience, setMuted } from '../../lib/sound'
 import { useEventPlayer } from '../../game/useEventPlayer'
 import { T } from '../../game/timing'
 import { fetchAvatars, leaveTable, openTableChannel, recordPracticeResult, renameAtTable } from '../../lib/online'
@@ -21,7 +21,7 @@ import DealLayer from './DealLayer'
 import BidSheet from './BidSheet'
 import ScoreBar from './ScoreBar'
 import { MatchSummary, RoundSummary, luckTotals } from './Summaries'
-import { ChatSheet, HistoryRail, RulesSummary, TableMenu } from './TableExtras'
+import { AmbienceSheet, ChatSheet, HistoryRail, RulesSummary, TableMenu } from './TableExtras'
 import { DeckPicker, TablePicker } from '../ThemePickers'
 import CoachBubble from './CoachBubble'
 import { EmoteTray } from './EmotePicker'
@@ -191,6 +191,12 @@ export default function GameTable({ game, mode, coached = false, deck, table, us
   const [revealedRound, setRevealedRound] = useState(-1)
   const [menu, setMenu] = useState(null) // menu | deck | table | rules | profile | chat
   const [muted, setMutedState] = useState(isMuted())
+  const [ambience, setAmbienceState] = useState(getAmbience())
+  // The table sound plays only while you're at a table.
+  useEffect(() => {
+    enterTableSound()
+    return () => leaveTableSound()
+  }, [])
   const [messages, setMessages] = useState([])
   const [unread, setUnread] = useState(0)
   const [emotes, setEmotes] = useState({})
@@ -870,11 +876,23 @@ export default function GameTable({ game, mode, coached = false, deck, table, us
       />
       <MatchSummary open={view.phase === 'game_over'} pub={view} myTeam={myTeam} online={online} busy={busy} onRematch={() => send({ type: 'rematch' })} onLeave={leave} players={players} mySeat={mySeat} tally={luck} />
 
+      <AmbienceSheet
+        open={menu === 'ambience'}
+        onClose={() => setMenu(null)}
+        value={ambience}
+        muted={muted}
+        onPick={(id) => {
+          setAmbience(id)
+          setAmbienceState(id)
+        }}
+      />
       <TableMenu
         open={menu === 'menu'}
         onClose={() => setMenu(null)}
         muted={muted}
         onToggleMute={toggleMute}
+        ambience={ambience}
+        onAmbience={() => setMenu('ambience')}
         onDeck={() => setMenu('deck')}
         onTable={() => setMenu('table')}
         onRules={() => setMenu('rules')}

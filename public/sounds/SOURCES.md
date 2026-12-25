@@ -51,3 +51,15 @@ Local copies of the sources are in the Doodlewreck library:
 - **Tones:** The longest steady narrow spectral peak in any file lasts 0.02 s, so no file holds a pitch. That rules out bells, chimes and hum.
 - **Voices:** A 40 ms periodicity check (80–500 Hz) found no voiced frames: 0 of 62 in `win`, and 0 in every other file.
 - **Clipping:** The sources were picked without clipping. Clipped candidates were rejected.
+
+## Table ambience (`amb-*.mp3`)
+
+Quiet beds played under the card sounds at the table. Each is a seamless 40-second loop cut from the steadiest stretch of a real recording (built for Doodlewreck by `channel/tools/real_sfx.py`; the tail past the cut crossfades into the start), then leveled to about −24 LUFS and encoded as 96 kbps stereo MP3. The player also fades each pass into the next over 3 s. All were checked for hiss (under 3 % of energy above 4 kHz) and for held tones that could read as music; the hums that flag are building and water sounds.
+
+| File | Recording | Source | Licence |
+|---|---|---|---|
+| `amb-lounge` | Restaurant #2 (a busy room, indistinct talk) with Fountain of a Japanese Temple at 35 % | bigsoundbank.com s3376 + s0913 | CC0 |
+| `amb-courtyard` | AMBTown, City Courtyard, Calm Street | Sonniss GDC 2026 bundle | Sonniss royalty-free |
+| `amb-lake` | WATRLap, Small Waves sloshing onto Rock Slabs | Sonniss GDC 2026 bundle | Sonniss royalty-free |
+| `amb-pond` | Pond in a Field | bigsoundbank.com s0691 | CC0 |
+| `amb-garden` | AMBSwmp, Meadow Pipits (birds, insects, wind in the grass) | Sonniss GDC 2026 bundle | Sonniss royalty-free |

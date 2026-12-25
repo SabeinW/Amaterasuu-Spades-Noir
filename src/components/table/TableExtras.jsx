@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
 import { motion } from 'motion/react'
-import { Layers, LogOut, Palette, Send, User, Volume2, VolumeX, BookOpen, GraduationCap } from 'lucide-react'
+import { Check, Layers, LogOut, Palette, Send, Trees, User, Volume2, VolumeX, BookOpen, GraduationCap } from 'lucide-react'
+import { AMBIENCES } from '../../lib/sound'
 import Sheet from '../ui/Sheet'
 import { EmotePicker } from './EmotePicker'
 
-export function TableMenu({ open, onClose, muted, onToggleMute, onDeck, onTable, onProfile, onRules, onLeave, code, deckName, tableName, coachOn, onToggleCoach }) {
+export function TableMenu({ open, onClose, muted, onToggleMute, onDeck, onTable, onProfile, onRules, onLeave, code, deckName, tableName, coachOn, onToggleCoach, ambience, onAmbience }) {
   const row = 'flex items-center gap-3 w-full rounded-2xl px-4 py-3.5 text-left transition-colors hover:bg-white/5'
   return (
     <Sheet open={open} onClose={onClose} eyebrow={code ? `Table ${code}` : 'Practice table'} title="Table menu">
@@ -14,6 +15,16 @@ export function TableMenu({ open, onClose, muted, onToggleMute, onDeck, onTable,
           <span className="flex-1 font-semibold">Sound</span>
           <span className="text-faint text-sm">{muted ? 'Off' : 'On'}</span>
         </button>
+        {onAmbience && (
+          <button className={row} onClick={onAmbience}>
+            <Trees className="w-5 h-5 text-gold" />
+            <span className="flex-1 font-semibold">
+              Table sound
+              <span className="block text-[12px] text-faint font-normal">A real place, quietly under the cards</span>
+            </span>
+            <span className="text-faint text-sm">{muted ? 'Muted' : AMBIENCES.find((a) => a.id === ambience)?.name}</span>
+          </button>
+        )}
         {onToggleCoach && (
           <button className={row} onClick={onToggleCoach}>
             <GraduationCap className="w-5 h-5 text-gold" />
@@ -169,5 +180,39 @@ export function HistoryRail({ history, myTeam, target }) {
         </div>
       )}
     </aside>
+  )
+}
+
+// Pick the table sound. Tapping one switches to it right away, so you hear
+// it before you close the sheet.
+export function AmbienceSheet({ open, onClose, value, onPick, muted }) {
+  return (
+    <Sheet open={open} onClose={onClose} eyebrow="Table sound" title="Where are we playing?">
+      {muted && <p className="text-[13px] text-verm-hi mb-3">Sound is off in the table menu, so you won't hear these until it's back on.</p>}
+      <ul className="flex flex-col gap-1.5" role="radiogroup" aria-label="Table sound">
+        {AMBIENCES.map((a) => {
+          const on = a.id === value
+          return (
+            <li key={a.id}>
+              <button
+                role="radio"
+                aria-checked={on}
+                onClick={() => onPick(a.id)}
+                className="w-full flex items-center gap-3 rounded-2xl px-4 py-3 text-left transition-colors hover:bg-white/5"
+                style={{ background: on ? 'rgb(212 166 74 / 0.12)' : 'rgb(243 234 219 / 0.03)', border: `1px solid ${on ? 'rgb(241 210 138 / 0.55)' : 'rgb(243 234 219 / 0.07)'}` }}
+              >
+                <span className="flex-1 min-w-0">
+                  <span className="block font-semibold">{a.name}</span>
+                  <span className="block text-[12.5px] text-faint">{a.desc}</span>
+                </span>
+                {on && <Check className="w-5 h-5 text-gold-hi shrink-0" />}
+              </button>
+            </li>
+          )
+        })}
+      </ul>
+      <p className="text-[11.5px] text-faint mt-3">Real recordings only: no music, no bells.</p>
+      <div aria-hidden="true" style={{ height: 'var(--safe-b)' }} />
+    </Sheet>
   )
 }
