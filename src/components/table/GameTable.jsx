@@ -5,7 +5,7 @@
 import { AnimatePresence, motion } from 'motion/react'
 import { startTransition, useCallback, useEffect, useRef, useState } from 'react'
 import * as E from '../../lib/engine'
-import { playSound, isMuted, setMuted } from '../../lib/sound'
+import { buzz, playSound, isMuted, setMuted } from '../../lib/sound'
 import { useEventPlayer } from '../../game/useEventPlayer'
 import { T } from '../../game/timing'
 import { fetchAvatars, leaveTable, openTableChannel, recordPracticeResult, renameAtTable } from '../../lib/online'
@@ -21,7 +21,7 @@ import DealLayer from './DealLayer'
 import BidSheet from './BidSheet'
 import ScoreBar from './ScoreBar'
 import { MatchSummary, RoundSummary, luckTotals } from './Summaries'
-import { ChatSheet, RulesSummary, TableMenu } from './TableExtras'
+import { ChatSheet, HistoryRail, RulesSummary, TableMenu } from './TableExtras'
 import { DeckPicker, TablePicker } from '../ThemePickers'
 import CoachBubble from './CoachBubble'
 import { EmoteTray } from './EmotePicker'
@@ -81,19 +81,42 @@ function useViewport() {
   return vp
 }
 
-// Re-render on a short tick while a deal is flying so seat card counts grow.
-function useDealClock(dealInfo) {
+// The table redraws once when a deal finishes (to drop the dealing state).
+// The seats' growing card counts tick inside DealtMiniFan, so the whole
+// table no longer redraws every 70 ms while cards fly.
+function useDealEnd(dealInfo) {
   const [, setTick] = useState(0)
   useEffect(() => {
     if (!dealInfo) return
     const end = dealInfo.startedAt + 52 * DEAL_STAGGER + DEAL_FLIGHT + 100
-    if (Date.now() > end) return
+    const wait = end - Date.now()
+    if (wait <= 0) return
+    const t = setTimeout(() => setTick((n) => n + 1), wait)
+    return () => clearTimeout(t)
+  }, [dealInfo])
+}
+
+// An opponent's fan while a deal is flying: counts up as their cards land.
+function DealtMiniFan({ seat, dealing, total, slot, cw, deck }) {
+  const shown = () => {
+    if (!dealing) return total
+    const el = Date.now() - dealing.startedAt
+    let n = 0
+    for (let k = 0; k < 13; k++) if (dealArrival(seat, k, dealing.dealer) <= el) n++
+    return Math.min(n, total)
+  }
+  const [count, setCount] = useState(shown)
+  useEffect(() => {
+    setCount(shown())
+    if (!dealing) return
     const t = setInterval(() => {
-      setTick((n) => n + 1)
-      if (Date.now() > end) clearInterval(t)
+      const n = shown()
+      setCount(n)
+      if (n >= total) clearInterval(t)
     }, 70)
     return () => clearInterval(t)
-  }, [dealInfo])
+  }, [dealing, total]) // eslint-disable-line react-hooks/exhaustive-deps
+  return <MiniFan count={count} slot={slot} cw={cw} deck={deck} />
 }
 
 // An opponent's hand: a small fan of card backs held toward the centre.
@@ -273,7 +296,10 @@ export default function GameTable({ game, mode, coached = false, deck, table, us
           break
         }
         case 'game':
-          if (ev.winner === myTeam) playSound('win')
+          if (ev.winner === myTeam) {
+            playSound('win')
+            buzz('win')
+          }
           break
         default:
           break
@@ -283,7 +309,7 @@ export default function GameTable({ game, mode, coached = false, deck, table, us
   )
 
   const { view, event, playOptimistic, resync } = useEventPlayer(pub, { mySeat, onEvent })
-  useDealClock(dealInfo)
+  useDealEnd(dealInfo)
 
   // Your-turn nudge sound.
   useEffect(() => {
@@ -294,6 +320,7 @@ export default function GameTable({ game, mode, coached = false, deck, table, us
     if (mine && event?.t !== 'trick' && lastTurnSoundRef.current !== key) {
       lastTurnSoundRef.current = key
       playSound('turn', { delay: 250 })
+      buzz('turn')
     }
   }, [view, mySeat, event?.t])
 
@@ -530,13 +557,6 @@ export default function GameTable({ game, mode, coached = false, deck, table, us
   const dealing = dealInfo && Date.now() - dealInfo.startedAt < 52 * DEAL_STAGGER + DEAL_FLIGHT + 60 ? dealInfo : null
   const center = tableCenter(stage.w, stage.h)
   const dealFrom = dealing ? { x: stage.left + center.x, y: stage.top + center.y } : null
-  const visibleCount = (seat) => {
-    if (!dealing) return view.counts[seat]
-    const el = Date.now() - dealing.startedAt
-    let n = 0
-    for (let k = 0; k < 13; k++) if (dealArrival(seat, k, dealing.dealer) <= el) n++
-    return Math.min(n, view.counts[seat])
-  }
 
   const scoreFor = (team) => ({ total: view.scores[team].total, bags: view.scores[team].bags, limit: rules.bagLimit })
 
@@ -671,6 +691,7 @@ export default function GameTable({ game, mode, coached = false, deck, table, us
       <div className="absolute inset-0 pointer-events-none" style={{ background: 'radial-gradient(70% 55% at 50% 46%, transparent 35%, rgb(0 0 0 / 0.55) 100%)' }} />
       <div className="absolute inset-0 pointer-events-none" style={{ background: 'radial-gradient(40% 30% at 50% 46%, rgb(241 210 138 / 0.08), transparent 70%)', animation: 'sunBreath 7s ease-in-out infinite' }} />
 
+      {vp.w >= 1500 && vp.h >= 700 && view.history?.length > 0 && <HistoryRail history={view.history} myTeam={myTeam} target={rules.winScore} />}
       <ScoreBar
         us={scoreFor(myTeam)}
         them={scoreFor(theirTeam)}
@@ -705,7 +726,7 @@ export default function GameTable({ game, mode, coached = false, deck, table, us
             // While a seat is talking it sits over the trick cards (z 22–32), so its bubble isn't hidden.
             <div key={seat} className={`absolute ${emotes[seat] ? 'z-[35]' : 'z-10'} flex items-center gap-1 ${pos}`}>
               <Seat slot={slot} {...seatProps(seat)} compact={stage.w < 420} />
-              <MiniFan count={visibleCount(seat)} slot={slot} cw={cw} deck={deck} />
+              <DealtMiniFan seat={seat} dealing={dealing} total={view.counts[seat]} slot={slot} cw={cw} deck={deck} />
             </div>
           )
         })}
@@ -831,6 +852,8 @@ export default function GameTable({ game, mode, coached = false, deck, table, us
         open={view.phase === 'round_over' && !!view.round_result}
         result={view.round_result}
         round={view.round}
+        events={pub?.events}
+        deck={deck}
         myTeam={myTeam}
         players={players}
         ready={pub.phase === 'round_over' ? pub.ready : view.ready}
@@ -934,7 +957,11 @@ export default function GameTable({ game, mode, coached = false, deck, table, us
       {/* notices sit just above your hand, clear of the seats and the trick;
           while you're picking or throwing trash talk they move up under the
           score bar instead, so they don't cover it */}
+      {/* Read out to screen readers: whose turn it is, without stealing focus. */}
+      <p className="sr-only" aria-live="polite">{statusText ?? (myBidTurn ? 'Your bid' : '')}</p>
       <div
+        role="status"
+        aria-live="polite"
         className={`pointer-events-none fixed left-1/2 -translate-x-1/2 z-[80] flex ${toastsUp ? 'flex-col' : 'flex-col-reverse'} items-center gap-2 w-[min(92vw,440px)]`}
         style={toastsUp ? { top: 'calc(76px + var(--safe-t))' } : { bottom: `calc(${Math.round(hw * 1.4 + 96 + (coachH ? coachH + 4 : 0))}px + var(--safe-b))` }}
       >

@@ -1,3 +1,4 @@
+import { memo } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
 import { Bot, WifiOff } from 'lucide-react'
 import Avatar from '../ui/Avatar'
@@ -106,7 +107,8 @@ function GifPop({ slot, emote }) {
   )
 }
 
-export default function Seat({ slot, player, avatarUrl, bid, blind, tricks, burst, isTurn, isDealer, isPartner, deadline, total, serverNow, phase, emote, online = true, compact = false }) {
+// Memoized: a seat redraws only when its own props change.
+export default memo(function Seat({ slot, player, avatarUrl, bid, blind, tricks, burst, isTurn, isDealer, isPartner, deadline, total, serverNow, phase, emote, online = true, compact = false }) {
   const size = compact ? 40 : 52
   const bidLabel = bid === null || bid === undefined ? null : bid === 0 ? (blind ? 'Blind Nil' : 'Nil') : bid
   const away = player?.left
@@ -186,4 +188,4 @@ export default function Seat({ slot, player, avatarUrl, bid, blind, tricks, burs
       </div>
     </div>
   )
-}
+})

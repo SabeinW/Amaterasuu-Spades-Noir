@@ -129,3 +129,45 @@ export function ChatSheet({ open, onClose, messages, onSend, onEmote }) {
     </Sheet>
   )
 }
+
+// Wide screens only: the match hand by hand, in the empty space beside the
+// table. Your side first; a set shows in red, a big hand in gold.
+export function HistoryRail({ history, myTeam, target }) {
+  const theirs = myTeam === 'A' ? 'B' : 'A'
+  const rows = history.slice(-14)
+  const last = history[history.length - 1]
+  return (
+    <aside
+      className="fixed left-[max(16px,env(safe-area-inset-left))] top-[96px] w-[212px] panel-soft rounded-2xl p-3 z-10 pointer-events-auto"
+      aria-label="Score, hand by hand"
+    >
+      <p className="eyebrow !text-[10px] mb-2">Hand by hand · to {target}</p>
+      <div className="grid grid-cols-[28px_1fr_1fr] gap-x-2 text-[11px] text-faint uppercase tracking-[0.12em] pb-1 border-b border-white/[0.06]">
+        <span>#</span>
+        <span className="text-right">Us</span>
+        <span className="text-right">Them</span>
+      </div>
+      <ol className="flex flex-col">
+        {rows.map((h) => {
+          const us = h[myTeam]
+          const them = h[theirs]
+          const tone = (d) => (d < 0 ? 'text-verm-hi' : d >= 80 ? 'text-gold-hi' : 'text-paper/85')
+          return (
+            <li key={h.round} className="grid grid-cols-[28px_1fr_1fr] gap-x-2 py-1 text-[12.5px] tabular-nums border-b border-white/[0.04] last:border-0">
+              <span className="text-faint">{h.round}</span>
+              <span className={`text-right font-semibold ${tone(us)}`}>{us > 0 ? `+${us}` : us}</span>
+              <span className={`text-right ${tone(them)}`}>{them > 0 ? `+${them}` : them}</span>
+            </li>
+          )
+        })}
+      </ol>
+      {last && (
+        <div className="grid grid-cols-[28px_1fr_1fr] gap-x-2 pt-2 mt-1 border-t border-gold/30 text-[13px] tabular-nums font-display font-bold">
+          <span className="text-faint text-[11px] self-center">Σ</span>
+          <span className="text-right gold-text">{last[`total${myTeam}`]}</span>
+          <span className="text-right text-paper/85">{last[`total${theirs}`]}</span>
+        </div>
+      )}
+    </aside>
+  )
+}

@@ -8,13 +8,17 @@ export function slotOf(seat, mySeat) {
   return SLOTS[(seat - mySeat + 4) % 4]
 }
 
+// Phones keep their sizes; a big computer screen gets bigger cards so the
+// table fills it instead of floating small in the middle.
 export function tableCardWidth(w, h) {
-  return Math.round(Math.max(46, Math.min(w * 0.15, h * 0.11, 92)))
+  const big = w >= 900 && h >= 560
+  return Math.round(Math.max(46, Math.min(w * 0.15, h * (big ? 0.135 : 0.11), big ? 112 : 92)))
 }
 
 export function handCardWidth(vw, vh) {
   const landscape = vw > vh
-  return Math.round(Math.max(56, Math.min(vw * (landscape ? 0.075 : 0.17), vh * 0.15, 108)))
+  const big = landscape && vw >= 1200 && vh >= 760
+  return Math.round(Math.max(56, Math.min(vw * (landscape ? (big ? 0.085 : 0.075) : 0.17), vh * 0.15, big ? 128 : 108)))
 }
 
 // Where a seat's cards come from / go to, in stage pixels.

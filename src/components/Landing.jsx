@@ -151,25 +151,37 @@ export default function Landing({
               </motion.div>
             ))}
           </div>
+          {/* an ink pool behind the name, so the gold letters never melt into
+              the gold sun behind them on wide screens */}
+          <div className="relative">
+          <div
+            aria-hidden="true"
+            className="absolute pointer-events-none"
+            style={{ inset: '-38px -70px -30px', background: 'radial-gradient(closest-side, rgb(11 10 8 / 0.85), rgb(11 10 8 / 0.55) 55%, transparent)', filter: 'blur(6px)' }}
+          />
+          {/* a dark edge on the gold letters, so they read on the bright sun */}
+          <div className="relative" style={{ filter: 'drop-shadow(0 2px 1px rgb(11 10 8 / 0.9)) drop-shadow(0 0 14px rgb(11 10 8 / 0.85))' }}>
           <motion.h1
-            className="text-[46px] sm:text-[58px] font-extrabold leading-[0.95] leaf-shimmer"
+            className="relative text-[46px] sm:text-[58px] font-extrabold leading-[0.95] leaf-shimmer"
             initial={{ opacity: 0, y: 16, filter: 'blur(6px)' }}
             animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
             transition={{ delay: 0.35, duration: 0.9, ease: [0.22, 1, 0.36, 1] }}
           >
             Amaterasuu
           </motion.h1>
+          </div>
           <motion.p
-            className="font-display tracking-[0.5em] text-[13px] sm:text-[15px] text-paper/85 mt-2 pl-[0.5em]"
+            className="relative font-display tracking-[0.5em] text-[13px] sm:text-[15px] text-paper/85 mt-2 pl-[0.5em]"
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             transition={{ delay: 0.8, duration: 0.8 }}
           >
             NOIR SPADES
           </motion.p>
-          <motion.p className="text-[13.5px] text-muted mt-3 max-w-[320px]" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 1, duration: 0.8 }}>
+          <motion.p className="relative text-[13.5px] text-paper/80 mt-3 max-w-[320px] mx-auto" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 1, duration: 0.8 }}>
             Spades with your people — online tables, sharp AI partners, gold-leaf decks.
           </motion.p>
+          </div>
         </div>
 
         <div className="flex flex-col gap-2 mb-3">

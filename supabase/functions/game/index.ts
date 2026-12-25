@@ -179,12 +179,14 @@ async function recordResults(room: Room) {
     if (!isRealUser(p) || !rated(room)) continue
     const team = E.teamOf(p.seat)
     const other = team === 'A' ? 'B' : 'A'
+    const partner = room.players.find((x) => x.seat === E.partnerOf(p.seat))
     await admin.rpc('apply_match_result', {
       p_user: p.id,
       p_won: pub.winner === team,
       p_your: pub.scores[team].total,
       p_opp: pub.scores[other].total,
       p_rounds: pub.round,
+      p_partner: partner && isRealUser(partner) ? partner.id : null,
     })
   }
   // The AI players remember every game they finish (the `bots` function

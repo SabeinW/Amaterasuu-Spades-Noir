@@ -13,7 +13,7 @@ let calls = 0
 // ones do (the bots redo a line that's mostly the same words as their last).
 // Short words only: a longer word used twice reads as a pet word.
 const WORDS = 'amber basil dune ember fern kelp onyx river umber acorn birch cedar delta echo hazel iris jade koi lotus maple oak pine reed sage teal vine wren yew zinc bay cove elm fig gem hue ivy lark moss nook opal'.split(' ')
-const tail = () => Array.from({ length: 3 }, () => WORDS[Math.floor(Math.random() * WORDS.length)]).join(' ')
+const tail = () => Array.from({ length: 7 }, () => WORDS[Math.floor(Math.random() * WORDS.length)]).join(' ')
 
 http
   .createServer((req, res) => {

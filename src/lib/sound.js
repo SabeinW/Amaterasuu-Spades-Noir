@@ -117,3 +117,15 @@ if (typeof window !== 'undefined') {
   window.addEventListener('pointerdown', unlock)
   window.addEventListener('keydown', unlock)
 }
+
+// A light buzz on phones that support it (Android; iPhones ignore it), for
+// your turn and a win. Follows the mute switch.
+const BUZZ = { turn: 18, win: [40, 60, 40, 60, 90], error: [30, 40, 30] }
+export function buzz(kind) {
+  try {
+    if (muted || !navigator.vibrate) return
+    navigator.vibrate(BUZZ[kind] ?? 15)
+  } catch {
+    // not supported
+  }
+}

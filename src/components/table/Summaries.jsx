@@ -1,6 +1,7 @@
 import { motion } from 'motion/react'
-import { useEffect, useRef, useState } from 'react'
-import { Check, Crown, LogOut, RotateCcw } from 'lucide-react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { Check, Crown, Film, LogOut, RotateCcw } from 'lucide-react'
+import { ReplaySheet, handReplay } from './Replay'
 import Sheet from '../ui/Sheet'
 import { SUIT_SYMBOL, nextSeat, partnerOf, teamOf } from '../../lib/engine'
 
@@ -198,12 +199,19 @@ function DealtBox({ dealt, players, mySeat, myTeam, jd, tally }) {
   )
 }
 
-export function RoundSummary({ open, result, round, myTeam, players, ready, mySeat, deadline, serverNow, onContinue, online, busy, coachNotes, dealt, tally, jd }) {
+export function RoundSummary({ open, result, round, myTeam, players, ready, mySeat, deadline, serverNow, onContinue, online, busy, coachNotes, dealt, tally, jd, events, deck }) {
+  const [replayOpen, setReplayOpen] = useState(false)
+  const replay = useMemo(() => (open && result ? handReplay(events, round) : null), [open, result, events, round])
+  useEffect(() => {
+    if (!open) setReplayOpen(false)
+  }, [open])
   if (!result) return null
   const them = myTeam === 'A' ? 'B' : 'A'
   const iAmReady = ready?.[mySeat]
   const waitingOn = players.filter((p) => !p.isBot && !p.left && !ready?.[p.seat]).map((p) => p.name)
   return (
+    <>
+    <ReplaySheet open={replayOpen && open} onClose={() => setReplayOpen(false)} replay={replay} players={players} mySeat={mySeat} deck={deck} jd={jd} />
     <Sheet
       open={open}
       dismissable={false}
@@ -245,6 +253,11 @@ export function RoundSummary({ open, result, round, myTeam, players, ready, mySe
             )
           })}
         </div>
+        {replay && (
+          <button className="btn btn-ghost w-full !min-h-11 !text-[13.5px]" onClick={() => setReplayOpen(true)}>
+            <Film className="w-4 h-4 text-gold" /> Replay this hand
+          </button>
+        )}
         {dealt && <DealtBox dealt={dealt} players={players} mySeat={mySeat} myTeam={myTeam} jd={jd} tally={tally} />}
         {coachNotes?.length > 0 && (
           <div className="rounded-2xl px-3 py-2.5 text-[12.5px] leading-snug" style={{ background: 'rgb(241 210 138 / 0.08)', border: '1px solid rgb(241 210 138 / 0.28)' }}>
@@ -258,6 +271,7 @@ export function RoundSummary({ open, result, round, myTeam, players, ready, mySe
         )}
       </div>
     </Sheet>
+    </>
   )
 }
 
@@ -287,6 +301,102 @@ function GameLuck({ tally, players, mySeat, myTeam, jd }) {
   )
 }
 
+// The story of the match from the hand-by-hand scores: a score race chart
+// and the moments worth bragging (or crying) about.
+export function matchHighlights(history = [], myTeam) {
+  const them = myTeam === 'A' ? 'B' : 'A'
+  if (!history.length) return null
+  let best = null
+  let worst = null
+  let swing = null
+  let lowest = 0
+  let leadChanges = 0
+  let leader = 0
+  let sets = { us: 0, them: 0 }
+  for (const h of history) {
+    const us = h[myTeam]
+    const th = h[them]
+    if (!best || us > best.points) best = { round: h.round, points: us }
+    if (!worst || th > worst.points) worst = { round: h.round, points: th }
+    if (!swing || Math.abs(us - th) > Math.abs(swing.points)) swing = { round: h.round, points: us - th }
+    if (us < 0) sets.us++
+    if (th < 0) sets.them++
+    const gap = h[`total${myTeam}`] - h[`total${them}`]
+    lowest = Math.min(lowest, gap)
+    const now = Math.sign(gap)
+    if (now && leader && now !== leader) leadChanges++
+    if (now) leader = now
+  }
+  return { best, worst, swing, lowest, leadChanges, sets }
+}
+
+function ScoreRace({ history, myTeam, target }) {
+  const them = myTeam === 'A' ? 'B' : 'A'
+  const W = 300
+  const H = 96
+  const pts = [{ us: 0, them: 0 }, ...history.map((h) => ({ us: h[`total${myTeam}`], them: h[`total${them}`] }))]
+  const max = Math.max(target, ...pts.map((p) => Math.max(p.us, p.them)))
+  const min = Math.min(0, ...pts.map((p) => Math.min(p.us, p.them)))
+  const x = (i) => 8 + (i / Math.max(1, pts.length - 1)) * (W - 16)
+  const y = (v) => 8 + (1 - (v - min) / (max - min || 1)) * (H - 16)
+  const line = (k) => pts.map((p, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)},${y(p[k]).toFixed(1)}`).join(' ')
+  const area = `${line('us')} L${x(pts.length - 1).toFixed(1)},${y(min).toFixed(1)} L${x(0).toFixed(1)},${y(min).toFixed(1)} Z`
+  const last = pts[pts.length - 1]
+  return (
+    <svg viewBox={`0 0 ${W} ${H}`} className="w-full h-auto" role="img" aria-label={`Score race: us ${last.us}, them ${last.them}, game to ${target}`}>
+      <defs>
+        <linearGradient id="raceFill" x1="0" x2="0" y1="0" y2="1">
+          <stop offset="0%" stopColor="#d4a64a" stopOpacity="0.32" />
+          <stop offset="100%" stopColor="#d4a64a" stopOpacity="0" />
+        </linearGradient>
+      </defs>
+      <line x1="8" x2={W - 8} y1={y(target)} y2={y(target)} stroke="rgb(241 210 138 / 0.35)" strokeDasharray="3 4" />
+      <text x={W - 8} y={y(target) - 4} textAnchor="end" fontSize="9" fill="rgb(241 210 138 / 0.7)">{target}</text>
+      {min < 0 && <line x1="8" x2={W - 8} y1={y(0)} y2={y(0)} stroke="rgb(243 234 219 / 0.12)" />}
+      <path d={area} fill="url(#raceFill)" />
+      <path d={line('them')} fill="none" stroke="#ff8a72" strokeWidth="1.6" strokeOpacity="0.8" strokeLinejoin="round" />
+      <path d={line('us')} fill="none" stroke="#f1d28a" strokeWidth="2.4" strokeLinejoin="round" />
+      <circle cx={x(pts.length - 1)} cy={y(last.us)} r="3.5" fill="#f1d28a" />
+      <circle cx={x(pts.length - 1)} cy={y(last.them)} r="3" fill="#ff8a72" />
+    </svg>
+  )
+}
+
+function MatchStory({ pub, myTeam, won }) {
+  const hl = matchHighlights(pub.history, myTeam)
+  if (!hl) return null
+  const items = []
+  if (won && hl.lowest <= -50) items.push({ icon: '🔥', text: `Came back from ${-hl.lowest} down` })
+  if (!won && hl.lowest > -40 && pub.history.length > 3) items.push({ icon: '😤', text: 'Close the whole way' })
+  if (hl.best?.points > 0) items.push({ icon: '👑', text: `Best hand: +${hl.best.points} in hand ${hl.best.round}` })
+  if (hl.swing && Math.abs(hl.swing.points) >= 80) items.push({ icon: hl.swing.points > 0 ? '⚡' : '💥', text: `Biggest swing: hand ${hl.swing.round}, ${hl.swing.points > 0 ? '+' : ''}${hl.swing.points} your way` })
+  if (hl.sets.them) items.push({ icon: '✂️', text: `Set them ${hl.sets.them} time${hl.sets.them > 1 ? 's' : ''}` })
+  if (hl.sets.us) items.push({ icon: '🪦', text: `Got set ${hl.sets.us} time${hl.sets.us > 1 ? 's' : ''}` })
+  if (hl.leadChanges >= 2) items.push({ icon: '🔁', text: `The lead changed ${hl.leadChanges} times` })
+  return (
+    <div className="mt-5">
+      <p className="eyebrow mb-2">The story</p>
+      <div className="rounded-xl px-2 pt-2 pb-1" style={{ background: 'rgb(0 0 0 / 0.25)' }}>
+        <ScoreRace history={pub.history} myTeam={myTeam} target={pub.rules?.winScore ?? 500} />
+        <div className="flex items-center justify-center gap-4 text-[11px] text-faint pb-1">
+          <span className="flex items-center gap-1"><span className="w-3 h-0.5 rounded-full" style={{ background: '#f1d28a' }} /> Us</span>
+          <span className="flex items-center gap-1"><span className="w-3 h-0.5 rounded-full" style={{ background: '#ff8a72' }} /> Them</span>
+        </div>
+      </div>
+      {items.length > 0 && (
+        <ul className="mt-2 grid gap-1.5">
+          {items.slice(0, 5).map((it) => (
+            <li key={it.text} className="flex items-center gap-2.5 rounded-xl px-3 py-2 text-[13.5px]" style={{ background: 'rgb(243 234 219 / 0.04)', border: '1px solid rgb(243 234 219 / 0.07)' }}>
+              <span className="text-[16px]" aria-hidden="true">{it.icon}</span>
+              <span>{it.text}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  )
+}
+
 export function MatchSummary({ open, pub, myTeam, onRematch, onLeave, busy, online, players = [], mySeat = 0, tally }) {
   if (!pub?.winner) return null
   const won = pub.winner === myTeam
@@ -309,9 +419,25 @@ export function MatchSummary({ open, pub, myTeam, onRematch, onLeave, busy, onli
           </div>
         }
       >
-        <div className="text-center pt-2">
+        <div className="text-center pt-2 relative">
+          {won && (
+            // Sunrise behind the crown: gold rays that open and turn slowly
+            // (transform and opacity only, like the rest of the table).
+            <motion.div
+              aria-hidden="true"
+              className="absolute left-1/2 top-[42px] w-[260px] h-[260px] -ml-[130px] -mt-[130px] rounded-full pointer-events-none"
+              style={{
+                background: 'repeating-conic-gradient(from 0deg, rgb(241 210 138 / 0.22) 0deg 6deg, transparent 6deg 18deg)',
+                WebkitMaskImage: 'radial-gradient(closest-side, #000 30%, transparent 100%)',
+                maskImage: 'radial-gradient(closest-side, #000 30%, transparent 100%)',
+              }}
+              initial={{ scale: 0.2, opacity: 0, rotate: -40 }}
+              animate={{ scale: 1, opacity: 1, rotate: 320 }}
+              transition={{ scale: { type: 'spring', stiffness: 90, damping: 14 }, opacity: { duration: 0.6 }, rotate: { duration: 60, ease: 'linear', repeat: Infinity } }}
+            />
+          )}
           <motion.div
-            className="mx-auto w-20 h-20 rounded-full flex items-center justify-center"
+            className="relative mx-auto w-20 h-20 rounded-full flex items-center justify-center"
             style={{
               background: won ? 'radial-gradient(circle at 35% 30%, #fff1c9, #d4a64a 55%, #8a6a2b)' : 'radial-gradient(circle at 35% 30%, #3a332a, #1d1913 60%, #0b0a08)',
               boxShadow: won ? '0 0 60px 10px rgb(241 210 138 / 0.35)' : '0 0 0 1px rgb(212 166 74 / 0.3)',
@@ -336,6 +462,7 @@ export function MatchSummary({ open, pub, myTeam, onRematch, onLeave, busy, onli
             </div>
           </div>
         </div>
+        <MatchStory pub={pub} myTeam={myTeam} won={won} />
         {tally?.rounds > 0 && <GameLuck tally={tally} players={players} mySeat={mySeat} myTeam={myTeam} jd={pub.rules?.jokers} />}
         <div className="mt-5">
           <p className="eyebrow mb-2">Rounds</p>

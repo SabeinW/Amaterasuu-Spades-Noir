@@ -9,6 +9,14 @@ import { T } from '../../game/timing'
 
 const FINE_POINTER = typeof window !== 'undefined' && window.matchMedia?.('(pointer: fine)').matches
 
+const VALUE_NAME = { J: 'Jack', Q: 'Queen', K: 'King', A: 'Ace' }
+const SUIT_NAME = { S: 'spades', H: 'hearts', D: 'diamonds', C: 'clubs' }
+// "Queen of hearts", "Big Joker": what a screen reader says for a card.
+function spokenCard(card) {
+  if (card.suit === 'JOKER') return card.value === 'BIG' ? 'Big Joker' : 'Little Joker'
+  return `${VALUE_NAME[card.value] ?? card.value} of ${SUIT_NAME[card.suit] ?? card.suit}`
+}
+
 export default function HandFan({
   cards,
   width: cw,
@@ -153,7 +161,28 @@ export default function HandFan({
               } else setTimeout(() => setSettle((n) => n + 1), 30)
             }}
           >
-            <div data-card onPointerDown={(e) => pressDown(card, e)} onPointerMove={pressMove} onPointerUp={(e) => pressUp(card, e)} onClick={(e) => clickOnly(card, e)} onPointerCancel={() => (pressRef.current = null)} style={{ cursor: playable && legal ? 'pointer' : 'default' }}>
+            <div
+              data-card
+              role="button"
+              tabIndex={faceDown ? -1 : 0}
+              aria-label={faceDown ? 'Face-down card' : `${spokenCard(card)}${playable ? (legal ? ', playable' : ', can’t play now') : ''}`}
+              aria-disabled={!playable || !legal || disabled ? 'true' : undefined}
+              onKeyDown={(e) => {
+                // Keyboard: Enter or Space plays the card in one press.
+                if (e.key !== 'Enter' && e.key !== ' ') return
+                e.preventDefault()
+                if (disabled || !playable) return
+                if (!playable.has(card.id)) onBlocked?.(card)
+                else onPlay(card, e.currentTarget.getBoundingClientRect())
+              }}
+              onPointerDown={(e) => pressDown(card, e)}
+              onPointerMove={pressMove}
+              onPointerUp={(e) => pressUp(card, e)}
+              onClick={(e) => clickOnly(card, e)}
+              onPointerCancel={() => (pressRef.current = null)}
+              className="rounded-[8px] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#f1d28a]"
+              style={{ cursor: playable && legal ? 'pointer' : 'default' }}
+            >
               <Card
                 card={card}
                 faceDown={faceDown}
@@ -162,7 +191,6 @@ export default function HandFan({
                 selected={isSel}
                 dim={!!playable && !legal}
                 trumpHint={trumpIds?.has(card.id)}
-                ariaLabel={faceDown ? 'Face-down card' : `${card.value} of ${card.suit}`}
               />
             </div>
             {hintId === card.id && !faceDown && (

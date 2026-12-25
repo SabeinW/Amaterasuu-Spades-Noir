@@ -9,6 +9,7 @@ import { ACHIEVEMENTS, MILESTONES, TIER_STYLE, milestoneStatus, tierForCount } f
 import { levelProgress, levelColor } from '../data/levels'
 import LevelBadge from './ui/LevelBadge'
 import AiChip from './ui/AiChip'
+import TableRecord from './ui/TableRecord'
 import { rankProgress } from '../data/ranks'
 import { updateProfile } from '../lib/auth'
 import {
@@ -557,6 +558,7 @@ export default function ProfileModal({ user, profile, initialTab = 'Overview', o
                   <p className="text-[12px] text-muted mt-1">Max rank reached</p>
                 )}
               </div>
+              <TableRecord userId={user?.id} />
               <div className="grid grid-cols-3 gap-2">
                 {stats.map((s, i) => (
                   <motion.div

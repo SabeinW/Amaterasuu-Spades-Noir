@@ -101,6 +101,8 @@ function BidChip({ label, active, disabled, suggested, onClick, wide }) {
       type="button"
       disabled={disabled}
       onClick={onClick}
+      aria-pressed={active}
+      aria-description={suggested ? 'Suggested' : undefined}
       className={`relative h-11 rounded-xl font-display font-extrabold text-[17px] transition-all ${wide ? 'col-span-1' : ''}`}
       style={{
         background: active ? 'linear-gradient(135deg,#f6dc9a,#d4a64a)' : 'rgb(243 234 219 / 0.05)',
