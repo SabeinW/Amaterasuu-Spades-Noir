@@ -2,9 +2,13 @@
 // the event player (how long to wait) and the components (how long to move).
 // Slowed down Nov 26 after play-testing: moves were too quick to follow.
 export const T = {
-  // deal: one card every 42ms, each flight 460ms (52 cards ≈ 2.6s)
-  dealStagger: 42,
-  dealFlight: 460,
+  // Dec 24: the dealer shuffles (2 s, timed to the real recordings), the
+  // player on the dealer's right cuts (1.3 s; you tap the deck when it's
+  // yours), then one card every 55 ms, each flight 520 ms (52 cards ≈ 3.4 s)
+  shuffle: 2000,
+  cut: 1300,
+  dealStagger: 55,
+  dealFlight: 520,
   // how long each event holds the table before the next one plays
   bid: 950,
   bidMine: 350,
@@ -23,4 +27,4 @@ export const T = {
   // ...then the stack flies to the winner's seat
 }
 
-export const DEAL_TOTAL = 52 * T.dealStagger + T.dealFlight
+export const DEAL_TOTAL = T.shuffle + T.cut + 52 * T.dealStagger + T.dealFlight

@@ -21,7 +21,8 @@ import DealLayer from './DealLayer'
 import BidSheet from './BidSheet'
 import ScoreBar from './ScoreBar'
 import { MatchSummary, RoundSummary, luckTotals } from './Summaries'
-import { AmbienceSheet, ChatSheet, HistoryRail, RulesSummary, TableMenu } from './TableExtras'
+import { AmbienceSheet, ChatSheet, HistoryRail, RulesSummary, ShuffleSheet, TableMenu } from './TableExtras'
+import { SHUFFLE_SOUNDS, getShuffle, setShuffle, shuffleStyleFor } from '../../lib/shuffle'
 import { DeckPicker, TablePicker } from '../ThemePickers'
 import CoachBubble from './CoachBubble'
 import { EmoteTray } from './EmotePicker'
@@ -34,7 +35,8 @@ import { SmilePlus } from 'lucide-react'
 import { bidAdvice, blockedReason, playAdvice, roundStory, trickStory } from '../../lib/coach'
 import ProfileModal from '../ProfileModal'
 import { CardBack } from '../cards/Card'
-import { DEAL_FLIGHT, DEAL_STAGGER, dealArrival, handCardWidth, slotOf, tableCardWidth, tableCenter } from './geometry'
+import { DEAL_START, DEAL_STAGGER, dealArrival, dealSpot, handCardWidth, slotOf, tableCardWidth, tableCenter } from './geometry'
+import { DEAL_TOTAL } from '../../game/timing'
 
 const OVERBID = [
   (t) => `${t} bids on 13 tricks — somebody's lying their whole butt off.`,
@@ -88,7 +90,7 @@ function useDealEnd(dealInfo) {
   const [, setTick] = useState(0)
   useEffect(() => {
     if (!dealInfo) return
-    const end = dealInfo.startedAt + 52 * DEAL_STAGGER + DEAL_FLIGHT + 100
+    const end = dealInfo.startedAt + DEAL_TOTAL + 100
     const wait = end - Date.now()
     if (wait <= 0) return
     const t = setTimeout(() => setTick((n) => n + 1), wait)
@@ -192,6 +194,12 @@ export default function GameTable({ game, mode, coached = false, deck, table, us
   const [menu, setMenu] = useState(null) // menu | deck | table | rules | profile | chat
   const [muted, setMutedState] = useState(isMuted())
   const [ambience, setAmbienceState] = useState(getAmbience())
+  const [shufflePref, setShufflePref] = useState(getShuffle())
+  // "Mix it up" picks a shuffle per game: seeded by the table, or for a
+  // practice game by this sitting.
+  const [mixSeed] = useState(() => game.room?.id ?? Math.random().toString(36))
+  const shuffleRef = useRef(shufflePref)
+  shuffleRef.current = shufflePref
   // The table sound plays only while you're at a table.
   useEffect(() => {
     enterTableSound()
@@ -239,11 +247,16 @@ export default function GameTable({ game, mode, coached = false, deck, table, us
       switch (ev.t) {
         case 'deal':
           fromRects.current = {}
-          setDealInfo({ key: ev.seq, dealer: ev.dealer, startedAt: Date.now() })
+          {
+            const style = shuffleStyleFor(shuffleRef.current, mixSeed)
+            setDealInfo({ key: ev.seq, dealer: ev.dealer, startedAt: Date.now(), style })
+            for (const [name, at] of SHUFFLE_SOUNDS[style]) playSound(name, { delay: at })
+            playSound('square', { delay: 1900, volume: 0.5 }) // the squared deck knocked on the table
+          }
           setRevealedRound(-1)
           recordedRef.current = false
-          playSound('shuffle')
-          for (let i = 0; i < 52; i += 2) playSound('deal', { delay: 700 + i * DEAL_STAGGER })
+          // the dealer flicks every card off the deck, each a touch different
+          for (let i = 0; i < 52; i++) playSound('deal', { delay: DEAL_START + i * DEAL_STAGGER + 20, volume: 0.62 + Math.random() * 0.3 })
           break
         case 'bid':
           playSound('bid')
@@ -560,9 +573,10 @@ export default function GameTable({ game, mode, coached = false, deck, table, us
   const blindPending = rules.blindNil && view.phase === 'bidding' && view.bids[mySeat] === null && revealedRound !== view.round
   const playable = myPlayTurn ? new Set(handCards.filter((c) => E.isPlayable(c, hand.cards, view.trick, view.broken, rules.jokers, rules.spadesBreak)).map((c) => c.id)) : null
   const trumpIds = rules.jokers ? new Set(handCards.filter((c) => c.suit === 'D' && c.value === '2').map((c) => c.id)) : null
-  const dealing = dealInfo && Date.now() - dealInfo.startedAt < 52 * DEAL_STAGGER + DEAL_FLIGHT + 60 ? dealInfo : null
+  const dealing = dealInfo && Date.now() - dealInfo.startedAt < DEAL_TOTAL + 60 ? dealInfo : null
   const center = tableCenter(stage.w, stage.h)
-  const dealFrom = dealing ? { x: stage.left + center.x, y: stage.top + center.y } : null
+  const spot = dealing ? dealSpot(dealing.dealer, mySeat, stage.w, stage.h, cw) : null
+  const dealFrom = spot ? { x: stage.left + spot.x, y: stage.top + spot.y } : null
 
   const scoreFor = (team) => ({ total: view.scores[team].total, bags: view.scores[team].bags, limit: rules.bagLimit })
 
@@ -682,6 +696,7 @@ export default function GameTable({ game, mode, coached = false, deck, table, us
   const toastsUp = trayOpen || gifOpen || !!emotes[mySeat]
 
   const statusText = (() => {
+    if (dealing) return null // the deal has its own captions
     if (view.phase === 'bidding') {
       if (myBidTurn) return null
       return `${turnPlayer?.id === user?.id ? 'You' : turnPlayer?.name ?? '…'} ${view.turn === mySeat ? 'are' : 'is'} bidding`
@@ -749,7 +764,21 @@ export default function GameTable({ game, mode, coached = false, deck, table, us
           deck={deck}
           fromRects={fromRects}
         />
-        {dealing && stage.w > 0 && <DealLayer key={dealing.key} dealer={dealing.dealer} mySeat={mySeat} w={stage.w} h={stage.h} cw={cw} deck={deck} />}
+        {dealing && stage.w > 0 && (
+          <DealLayer
+            key={dealing.key}
+            dealer={dealing.dealer}
+            mySeat={mySeat}
+            w={stage.w}
+            h={stage.h}
+            cw={cw}
+            deck={deck}
+            style={dealing.style}
+            canCut={(dealing.dealer + 3) % 4 === mySeat}
+            dealerName={dealing.dealer === mySeat ? '' : (seatPlayer(dealing.dealer)?.name ?? '')}
+            cutterName={seatPlayer((dealing.dealer + 3) % 4)?.name ?? ''}
+          />
+        )}
 
         <AnimatePresence>
           {statusText && (
@@ -800,7 +829,7 @@ export default function GameTable({ game, mode, coached = false, deck, table, us
               </span>
             )}
           </div>
-          {blindPending && !myBidTurn && (
+          {blindPending && !myBidTurn && !dealing && (
             <button className="btn btn-ghost !min-h-9 !px-3 !text-[12px] leading-tight" onClick={() => setRevealedRound(view.round)}>
               Look at my cards
               <span className="text-faint font-medium">(no Blind Nil)</span>
@@ -808,7 +837,7 @@ export default function GameTable({ game, mode, coached = false, deck, table, us
           )}
         </div>
         <AnimatePresence>
-          {myBidTurn && !busy && (
+          {myBidTurn && !busy && !dealing && (
             // Sit clear of the hand: the hand is pushed up by the home-bar
             // inset on iPhones (--safe-b), so the panel has to rise with it.
             <motion.div
@@ -886,6 +915,15 @@ export default function GameTable({ game, mode, coached = false, deck, table, us
           setAmbienceState(id)
         }}
       />
+      <ShuffleSheet
+        open={menu === 'shuffle'}
+        onClose={() => setMenu(null)}
+        value={shufflePref}
+        onPick={(id) => {
+          setShuffle(id)
+          setShufflePref(id)
+        }}
+      />
       <TableMenu
         open={menu === 'menu'}
         onClose={() => setMenu(null)}
@@ -893,6 +931,8 @@ export default function GameTable({ game, mode, coached = false, deck, table, us
         onToggleMute={toggleMute}
         ambience={ambience}
         onAmbience={() => setMenu('ambience')}
+        shuffle={shufflePref}
+        onShuffle={() => setMenu('shuffle')}
         onDeck={() => setMenu('deck')}
         onTable={() => setMenu('table')}
         onRules={() => setMenu('rules')}

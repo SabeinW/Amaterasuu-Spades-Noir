@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
 import { motion } from 'motion/react'
-import { Check, Layers, LogOut, Palette, Send, Trees, User, Volume2, VolumeX, BookOpen, GraduationCap } from 'lucide-react'
+import { Check, Layers, LogOut, Palette, Send, Shuffle, Trees, User, Volume2, VolumeX, BookOpen, GraduationCap } from 'lucide-react'
+import { SHUFFLES } from '../../lib/shuffle'
 import { AMBIENCES } from '../../lib/sound'
 import Sheet from '../ui/Sheet'
 import { EmotePicker } from './EmotePicker'
 
-export function TableMenu({ open, onClose, muted, onToggleMute, onDeck, onTable, onProfile, onRules, onLeave, code, deckName, tableName, coachOn, onToggleCoach, ambience, onAmbience }) {
+export function TableMenu({ open, onClose, muted, onToggleMute, onDeck, onTable, onProfile, onRules, onLeave, code, deckName, tableName, coachOn, onToggleCoach, ambience, onAmbience, shuffle, onShuffle }) {
   const row = 'flex items-center gap-3 w-full rounded-2xl px-4 py-3.5 text-left transition-colors hover:bg-white/5'
   return (
     <Sheet open={open} onClose={onClose} eyebrow={code ? `Table ${code}` : 'Practice table'} title="Table menu">
@@ -23,6 +24,16 @@ export function TableMenu({ open, onClose, muted, onToggleMute, onDeck, onTable,
               <span className="block text-[12px] text-faint font-normal">A real place, quietly under the cards</span>
             </span>
             <span className="text-faint text-sm">{muted ? 'Muted' : AMBIENCES.find((a) => a.id === ambience)?.name}</span>
+          </button>
+        )}
+        {onShuffle && (
+          <button className={row} onClick={onShuffle}>
+            <Shuffle className="w-5 h-5 text-gold" />
+            <span className="flex-1 font-semibold">
+              Shuffle
+              <span className="block text-[12px] text-faint font-normal">How the dealer shuffles before each hand</span>
+            </span>
+            <span className="text-faint text-sm">{SHUFFLES.find((s) => s.id === shuffle)?.name}</span>
           </button>
         )}
         {onToggleCoach && (
@@ -180,6 +191,39 @@ export function HistoryRail({ history, myTeam, target }) {
         </div>
       )}
     </aside>
+  )
+}
+
+// Pick how the dealer shuffles. It's only for show: the server shuffles the
+// cards fairly either way.
+export function ShuffleSheet({ open, onClose, value, onPick }) {
+  return (
+    <Sheet open={open} onClose={onClose} eyebrow="Shuffle" title="How should they shuffle?">
+      <ul className="flex flex-col gap-1.5" role="radiogroup" aria-label="Shuffle">
+        {SHUFFLES.map((s) => {
+          const on = s.id === value
+          return (
+            <li key={s.id}>
+              <button
+                role="radio"
+                aria-checked={on}
+                onClick={() => onPick(s.id)}
+                className="w-full flex items-center gap-3 rounded-2xl px-4 py-3 text-left transition-colors hover:bg-white/5"
+                style={{ background: on ? 'rgb(212 166 74 / 0.12)' : 'rgb(243 234 219 / 0.03)', border: `1px solid ${on ? 'rgb(241 210 138 / 0.55)' : 'rgb(243 234 219 / 0.07)'}` }}
+              >
+                <span className="flex-1 min-w-0">
+                  <span className="block font-semibold">{s.name}</span>
+                  <span className="block text-[12.5px] text-faint">{s.desc}</span>
+                </span>
+                {on && <Check className="w-5 h-5 text-gold-hi shrink-0" />}
+              </button>
+            </li>
+          )
+        })}
+      </ul>
+      <p className="text-[11.5px] text-faint mt-3">Starts with the next hand. After the shuffle, the player on the dealer's right cuts; when it's you, tap the deck. Just for show: the cards are always shuffled fairly by the server.</p>
+      <div aria-hidden="true" style={{ height: 'var(--safe-b)' }} />
+    </Sheet>
   )
 }
 

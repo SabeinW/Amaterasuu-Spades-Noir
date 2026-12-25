@@ -84,9 +84,21 @@ export function jitter(id, amount = 1) {
 }
 
 // Arrival time (ms after the deal starts) of the k-th card a seat receives.
+// The shuffle and the cut come first, so the first card leaves at DEAL_START.
 export const DEAL_STAGGER = T.dealStagger
 export const DEAL_FLIGHT = T.dealFlight
+export const DEAL_START = T.shuffle + T.cut
 export function dealArrival(seat, k, dealer) {
   const offset = (seat - dealer - 1 + 8) % 4
-  return (k * 4 + offset) * DEAL_STAGGER + DEAL_FLIGHT
+  return DEAL_START + (k * 4 + offset) * DEAL_STAGGER + DEAL_FLIGHT
+}
+
+// Where the dealer shuffles and deals from: in front of the dealer, a third
+// of the way from the middle of the table toward their seat.
+export function dealSpot(dealer, mySeat, w, h, cw) {
+  const c = tableCenter(w, h)
+  const a = seatAnchor(slotOf(dealer, mySeat), w, h, cw)
+  // (less far toward your own seat, so the deck stays clear of your hand)
+  const k = slotOf(dealer, mySeat) === 'bottom' ? 0.2 : 0.34
+  return { x: c.x + (a.x - c.x) * k, y: c.y + (a.y - c.y) * k * 0.9 }
 }

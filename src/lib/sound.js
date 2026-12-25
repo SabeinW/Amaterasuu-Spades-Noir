@@ -3,8 +3,13 @@
 // Web Audio so 52 quick deal flicks don't stutter on phones.
 const NAMES = {
   shuffle: ['shuffle'],
-  deal: ['deal1', 'deal2', 'deal3'],
-  play: ['play1', 'play2'],
+  shuffleRiffle: ['shuffle-riffle'],
+  shuffleOverhand: ['shuffle-overhand'],
+  shuffleTable: ['shuffle-table'],
+  cut: ['cut'],
+  square: ['square'],
+  deal: ['deal1', 'deal2', 'deal3', 'deal4', 'deal5', 'deal6'],
+  play: ['play1', 'play2', 'play3'],
   sweep: ['sweep'],
   bid: ['bid'],
   turn: ['turn'],

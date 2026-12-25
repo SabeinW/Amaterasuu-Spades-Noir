@@ -143,7 +143,7 @@ export default function HandFan({
             style={{ zIndex: isSel ? 60 : i + 1, touchAction: 'none' }}
             initial={
               dealing
-                ? { x: dealFrom.x - box.left - cw / 2, y: dealFrom.y - box.top - ch / 2, rotate: 180, scale: 0.6, opacity: 0 }
+                ? { x: dealFrom.x - box.left - cw / 2, y: dealFrom.y - box.top - ch / 2, rotate: -200 + (i % 3) * 25, scale: 0.55, opacity: 0 }
                 : false
             }
             animate={{ x: p.x, y: p.y - (isSel ? cw * 0.3 : hintId === card.id ? cw * 0.12 : 0) + (settle % 2) * 0.01, rotate: isSel ? 0 : p.r, scale: 1, opacity: 1 }}

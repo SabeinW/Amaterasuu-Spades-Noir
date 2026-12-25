@@ -96,7 +96,7 @@ await desk.screenshot({ path: `${out}/01-desktop-landing.png` })
 
 // 2. Desktop table: bigger cards and, after a hand, the hand-by-hand panel
 await desk.getByRole('button', { name: /Practice vs AI/ }).click()
-await desk.waitForTimeout(3500)
+await desk.waitForTimeout(7500) // shuffle, cut and deal take about 6.6 s
 const cardBox = await desk.locator('[data-card]').first().boundingBox()
 ok('desktop hand cards are bigger than before (108px)', (cardBox?.width ?? 0) > 112, `${Math.round(cardBox?.width ?? 0)}px`)
 const keyed = await playUntil(desk, () => desk.getByRole('button', { name: /Deal next round/ }).isVisible().catch(() => false))
