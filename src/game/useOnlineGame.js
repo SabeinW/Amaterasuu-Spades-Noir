@@ -3,6 +3,7 @@
 // the `game` edge function does — so nobody's device is the "host".
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { fetchMyHand, fetchRoom, sendMove, subscribeRoom } from '../lib/online'
+import { TIMERS } from '../lib/engine'
 
 const POLL_MS = 5000
 
@@ -104,7 +105,8 @@ export function useOnlineGame(initialRoom, userId) {
     if (!pub?.deadline || room?.status !== 'playing') return
     const t = setInterval(() => {
       const serverNow = Date.now() + offsetRef.current
-      if (serverNow > pub.deadline + 1500 && nudgedRef.current !== pub.seq) {
+      const grace = pub.phase === 'bidding' || pub.phase === 'playing' ? TIMERS.graceMs : 0
+      if (serverNow > pub.deadline + grace + 1000 && nudgedRef.current !== pub.seq) {
         nudgedRef.current = pub.seq
         sendMove(roomId, { type: 'nudge' })
           .then((res) => {
@@ -117,7 +119,7 @@ export function useOnlineGame(initialRoom, userId) {
       }
     }, 1000)
     return () => clearInterval(t)
-  }, [pub?.deadline, pub?.seq, room?.status, roomId, applyRoom])
+  }, [pub?.deadline, pub?.seq, pub?.phase, room?.status, roomId, applyRoom])
 
   const serverNow = useCallback(() => Date.now() + offsetRef.current, [])
 

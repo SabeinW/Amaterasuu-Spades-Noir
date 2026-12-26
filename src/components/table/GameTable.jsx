@@ -857,6 +857,9 @@ export default function GameTable({ game, mode, coached = false, deck, table, us
                 suggested={suggested}
                 coach={bidCoach}
                 busy={busy}
+                deadline={online ? view.deadline : null}
+                total={E.TIMERS.bidMs}
+                serverNow={serverNow}
                 onReveal={() => setRevealedRound(view.round)}
                 onBid={(n, blind) => send({ type: 'bid', bid: n, blind })}
               />

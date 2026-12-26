@@ -21,7 +21,11 @@ export const SUIT_SYMBOL = { S: '♠', H: '♥', D: '♦', C: '♣' }
 const VALUE_RANK = Object.fromEntries(VALUES.map((v, i) => [v, i]))
 const MAX_EVENTS = 120
 
-export const TIMERS = { bidMs: 40_000, playMs: 30_000, roundOverMs: 15_000 }
+// bidMs/playMs: what the turn clock shows. dealMs: added to the first bid of a
+// hand so the shuffle, cut and deal animation doesn't eat into it. graceMs: a
+// bid or play still counts this long after the clock shows 0, before the
+// server picks for you.
+export const TIMERS = { bidMs: 50_000, playMs: 30_000, roundOverMs: 15_000, dealMs: 7_000, graceMs: 2_000 }
 
 export class EngineError extends Error {
   constructor(code, message) {
@@ -398,11 +402,11 @@ function isHumanTurn(ctx, seat) {
   return ctx.control[seat] === 'human'
 }
 
-function setTurn(full, seat, ctx) {
+function setTurn(full, seat, ctx, extraMs = 0) {
   const { pub } = full
   pub.turn = seat
   const timed = pub.rules.timers && isHumanTurn(ctx, seat)
-  pub.deadline = timed ? ctx.now + (pub.phase === 'bidding' ? TIMERS.bidMs : TIMERS.playMs) : null
+  pub.deadline = timed ? ctx.now + extraMs + (pub.phase === 'bidding' ? TIMERS.bidMs : TIMERS.playMs) : null
 }
 
 function deal(full, ctx) {
@@ -424,7 +428,7 @@ function deal(full, ctx) {
   pub.round_result = null
   pub.ready = blank4(false)
   emit(pub, { t: 'deal', round: pub.round, dealer: pub.dealer })
-  setTurn(full, nextSeat(pub.dealer), ctx)
+  setTurn(full, nextSeat(pub.dealer), ctx, TIMERS.dealMs)
 }
 
 function applyBid(full, seat, bid, blind, auto, ctx) {
@@ -642,8 +646,10 @@ export function act(full, seat, action, ctx) {
     case 'nudge': {
       // Anyone may poke a stalled table; it only does something once the
       // current deadline has really passed (judged on the server's clock).
-      if (!pub.deadline || ctx.now < pub.deadline) return full
-      if (pub.phase === 'bidding' || pub.phase === 'playing') autoMove(full, pub.turn, ctx)
+      // A turn also gets the grace period past its deadline before the auto-move.
+      const turnPhase = pub.phase === 'bidding' || pub.phase === 'playing'
+      if (!pub.deadline || ctx.now < pub.deadline + (turnPhase ? TIMERS.graceMs : 0)) return full
+      if (turnPhase) autoMove(full, pub.turn, ctx)
       else if (pub.phase === 'round_over') deal(full, ctx)
       break
     }

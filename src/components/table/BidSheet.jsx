@@ -1,10 +1,10 @@
 import { motion } from 'motion/react'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Eye, EyeOff, GraduationCap } from 'lucide-react'
 
 // Bidding panel, docked above your hand. Shows partner's bid, the board
 // minimum, and a suggested bid from the same trick estimate the bots use.
-export default function BidSheet({ minBid, nilAllowed, blindAllowed, revealed, partnerBid, partnerName, suggested, coach, onBid, onReveal, busy }) {
+export default function BidSheet({ minBid, nilAllowed, blindAllowed, revealed, partnerBid, partnerName, suggested, coach, onBid, onReveal, busy, deadline, total, serverNow }) {
   const [pick, setPick] = useState(null)
   const nums = Array.from({ length: 13 }, (_, i) => i + 1)
 
@@ -12,6 +12,7 @@ export default function BidSheet({ minBid, nilAllowed, blindAllowed, revealed, p
     return (
       <motion.div className="panel rounded-3xl p-4 mx-auto w-[min(94vw,460px)]" initial={{ y: 30, opacity: 0 }} animate={{ y: 0, opacity: 1 }}>
         <p className="eyebrow text-center">Your bid</p>
+        {deadline && <BidClock deadline={deadline} total={total} serverNow={serverNow} />}
         <p className="text-center text-sm text-muted mt-1 mb-3">Blind Nil is on: bid Nil before you look and it scores double.</p>
         <div className="grid grid-cols-2 gap-2">
           <button className="btn btn-verm" disabled={busy} onClick={() => onBid(0, true)}>
@@ -41,6 +42,7 @@ export default function BidSheet({ minBid, nilAllowed, blindAllowed, revealed, p
           )}
         </p>
       </div>
+      {deadline && <BidClock deadline={deadline} total={total} serverNow={serverNow} />}
       {coach && <BidCoach coach={coach} />}
       <div className="grid grid-cols-7 gap-1.5">
         {nilAllowed && (
@@ -54,6 +56,52 @@ export default function BidSheet({ minBid, nilAllowed, blindAllowed, revealed, p
         Bid {value === 0 ? 'Nil' : value}
       </button>
     </motion.div>
+  )
+}
+
+// Your bid clock: a bar that drains and the seconds left. It goes red for the
+// last 10 seconds; at 0 your bid still counts for a couple of seconds (the
+// server's grace period) before it picks for you. Only transform/opacity move.
+function BidClock({ deadline, total, serverNow }) {
+  const [left, setLeft] = useState(() => deadline - serverNow())
+  useEffect(() => {
+    const tick = () => setLeft(deadline - serverNow())
+    tick()
+    const t = setInterval(tick, 250)
+    return () => clearInterval(t)
+  }, [deadline, serverNow])
+  const ms = Math.max(0, left)
+  const secs = Math.ceil(ms / 1000)
+  const urgent = ms <= 10_000
+  // The first bid of a hand also covers the deal, so it can start above `total`.
+  const f0 = Math.min(1, ms / Math.max(total || 1, ms))
+  const label = ms > 0 ? `${secs}s` : 'Bid now!'
+  return (
+    <div className="mb-3" role="timer" aria-label={ms > 0 ? `${secs} seconds left to bid` : 'Time is up, bid now'}>
+      <div className="flex items-center justify-between text-[11.5px] mb-1">
+        <span className="text-muted">{ms > 0 ? 'Time to bid' : 'Picking for you…'}</span>
+        <motion.span
+          key={urgent ? 'u' : 'n'}
+          className={`font-bold tabular-nums ${urgent ? 'text-verm-hi' : 'text-gold-hi'}`}
+          animate={urgent ? { scale: [1, 1.18, 1] } : { scale: 1 }}
+          transition={urgent ? { duration: 0.9, repeat: Infinity } : undefined}
+        >
+          {label}
+        </motion.span>
+      </div>
+      <div className="relative h-1.5 rounded-full overflow-hidden" style={{ background: 'rgb(0 0 0 / 0.4)' }}>
+        <motion.div
+          key={deadline}
+          className="absolute inset-0 origin-left rounded-full"
+          style={{ background: '#f1d28a' }}
+          initial={{ scaleX: f0 }}
+          animate={{ scaleX: 0 }}
+          transition={{ duration: ms / 1000, ease: 'linear' }}
+        >
+          <div className="absolute inset-0 transition-opacity duration-300" style={{ background: '#ff6a4f', opacity: urgent ? 1 : 0 }} />
+        </motion.div>
+      </div>
+    </div>
   )
 }
 

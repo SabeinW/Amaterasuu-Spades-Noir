@@ -139,6 +139,9 @@ for (const [vi, rules] of variants.entries()) {
   check(full.pub.seq === before, 'nudge before the deadline does nothing')
   now = full.pub.deadline + 1
   E.act(full, 0, { type: 'nudge' }, ctx())
+  check(full.pub.seq === before, 'nudge inside the grace period does nothing')
+  now = full.pub.deadline + E.TIMERS.graceMs + 1
+  E.act(full, 0, { type: 'nudge' }, ctx())
   check(full.pub.bids[0] !== null, 'nudge after the deadline bids for the idle human')
   check(full.pub.events.some((e) => e.t === 'bid' && e.seat === 0 && e.auto), 'auto bid is marked')
 
